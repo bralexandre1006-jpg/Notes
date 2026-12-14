@@ -422,7 +422,8 @@ function setupEditor(focus, animated) {
   normalize();
   ed.addEventListener('focus', () => editing(true));
   ed.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== ed) editing(false); }, 50));
-  ed.addEventListener('input', () => { normalize(); schedule(); mathCheck(); keepVisible(); });
+  ed.addEventListener('beforeinput', () => { const w = $v('#edwrap'); edST = w ? w.scrollTop : null; });
+  ed.addEventListener('input', () => { normalize(); schedule(); mathCheck(); holdScroll(); });
   ed.addEventListener('keydown', onKey);
   ed.addEventListener('mousedown', e => { if (e.target.classList.contains('box')) e.preventDefault(); });
   ed.addEventListener('click', e => {
@@ -471,7 +472,32 @@ function cellOf() {
   const td = n && n.closest && n.closest('td');
   return td && ed && ed.contains(td) ? td : null;
 }
-let kvT = null;
+let kvT = null, edST = null;
+function caretInView() {
+  const s = getSelection(); if (!s.rangeCount || !ed) return true;
+  const r = s.getRangeAt(0).cloneRange(); r.collapse(false);
+  let rect = r.getClientRects()[0] || r.getBoundingClientRect();
+  if (!rect || (!rect.top && !rect.bottom)) { const b = blockOf(s.anchorNode); if (!b) return true; rect = b.getBoundingClientRect(); }
+  const fb = $v('#fbar'), hd = view.querySelector('.edhdr');
+  const bottom = (fb && fb.style.display !== 'none' ? fb.getBoundingClientRect().top : innerHeight) - 24;
+  const top = (hd ? hd.getBoundingClientRect().bottom : 90) + 8;
+  return rect.bottom <= bottom && rect.top >= top;
+}
+function holdScroll() {
+  const st = edST; edST = null;
+  const fix = () => {
+    const w = $v('#edwrap'); if (!w || st === null || Math.abs(w.scrollTop - st) < 4) return;
+    const cur = w.scrollTop; w.scrollTop = st;
+    if (!caretInView()) w.scrollTop = cur;
+  };
+  fix(); requestAnimationFrame(fix); setTimeout(fix, 120); setTimeout(fix, 300);
+  keepVisible();
+}
+document.addEventListener('scroll', e => {
+  const t = e.target;
+  if (t === document) { if (document.scrollingElement && document.scrollingElement.scrollTop) document.scrollingElement.scrollTop = 0; return; }
+  if (t === app || t === document.body || (t.classList && (t.classList.contains('view') || t.classList.contains('dk-pane')))) { t.scrollTop = 0; t.scrollLeft = 0; }
+}, true);
 function keepVisible() {
   clearTimeout(kvT);
   kvT = setTimeout(() => {
