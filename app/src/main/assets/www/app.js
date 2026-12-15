@@ -473,15 +473,26 @@ function cellOf() {
   return td && ed && ed.contains(td) ? td : null;
 }
 let kvT = null, edST = null;
-function caretInView() {
-  const s = getSelection(); if (!s.rangeCount || !ed) return true;
+function caretRect() {
+  const s = getSelection(); if (!s.rangeCount || !ed || !ed.contains(s.focusNode)) return null;
   const r = s.getRangeAt(0).cloneRange(); r.collapse(false);
-  let rect = r.getClientRects()[0] || r.getBoundingClientRect();
-  if (!rect || (!rect.top && !rect.bottom)) { const b = blockOf(s.anchorNode); if (!b) return true; rect = b.getBoundingClientRect(); }
+  const cr = r.getClientRects()[0];
+  if (cr && cr.height > 0 && cr.height < 80) return cr;
+  let n = s.focusNode;
+  if (n === ed) n = ed.childNodes[Math.min(s.focusOffset, ed.childNodes.length - 1)];
+  const b = blockOf(n) || (n && n.parentNode === ed && n.nodeType === 1 ? n : null);
+  if (!b) return null;
+  const br = b.getBoundingClientRect();
+  return br.height > 0 && br.height < 120 ? br : null;
+}
+function caretLimits() {
   const fb = $v('#fbar'), hd = view.querySelector('.edhdr');
-  const bottom = (fb && fb.style.display !== 'none' ? fb.getBoundingClientRect().top : innerHeight) - 24;
-  const top = (hd ? hd.getBoundingClientRect().bottom : 90) + 8;
-  return rect.bottom <= bottom && rect.top >= top;
+  return { bottom: (fb && fb.style.display !== 'none' ? fb.getBoundingClientRect().top : innerHeight) - 24, top: (hd ? hd.getBoundingClientRect().bottom : 90) + 8 };
+}
+function caretInView() {
+  const rect = caretRect(); if (!rect) return true;
+  const l = caretLimits();
+  return rect.bottom <= l.bottom && rect.top >= l.top;
 }
 function holdScroll() {
   const st = edST; edST = null;
@@ -502,15 +513,10 @@ function keepVisible() {
   clearTimeout(kvT);
   kvT = setTimeout(() => {
     if (!ed || document.activeElement !== ed) return;
-    const s = getSelection(); if (!s.rangeCount) return;
-    const r = s.getRangeAt(0).cloneRange(); r.collapse(false);
-    let rect = r.getClientRects()[0] || r.getBoundingClientRect();
-    if (!rect || (!rect.top && !rect.bottom)) { const b = blockOf(s.anchorNode); if (!b) return; rect = b.getBoundingClientRect(); }
-    const w = $v('#edwrap'), fb = $v('#fbar'), hd = view.querySelector('.edhdr');
-    const bottomLimit = (fb && fb.style.display !== 'none' ? fb.getBoundingClientRect().top : innerHeight) - 24;
-    const topLimit = (hd ? hd.getBoundingClientRect().bottom : 90) + 8;
-    if (rect.bottom > bottomLimit) w.scrollBy({ top: rect.bottom - bottomLimit + 40, behavior: 'smooth' });
-    else if (rect.top < topLimit) w.scrollBy({ top: rect.top - topLimit - 40, behavior: 'smooth' });
+    const rect = caretRect(), w = $v('#edwrap'); if (!rect || !w) return;
+    const l = caretLimits();
+    if (rect.bottom > l.bottom) w.scrollTop += rect.bottom - l.bottom + 24;
+    else if (rect.top < l.top) w.scrollTop -= l.top - rect.top + 24;
   }, 30);
 }
 addEventListener('resize', keepVisible);
